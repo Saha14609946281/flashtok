@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flashtok</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .video-scroll { scroll-snap-type: y mandatory; overflow-y: scroll; height: 100vh; scrollbar-width: none; }
+        .video-card { scroll-snap-align: start; min-height: 100vh; position: relative; background: #000; }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        .ui-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end; padding: 20px; background: linear-gradient(0deg, rgba(0,0,0,0.6) 0%, transparent 40%); }
+        .side-bar { position: absolute; right: 10px; bottom: 100px; display: flex; flex-direction: column; gap: 20px; pointer-events: auto; }
+        .btn-action { text-align: center; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div v-if="currentTab === 'feed'" class="video-scroll">
+            <div v-for="v in videos" :key="v.id" class="video-card">
+                <video :src="v.url" loop muted playsinline @click="togglePlay"></video>
+                
+                <div class="ui-overlay">
+                    <div class="mb-16 pointer-events-auto">
+                        <div class="flex items-center gap-2 font-bold mb-1">
+                            @{{ v.author }} 
+                            <i v-if="v.verified" class="fa-solid fa-circle-check text-blue-400"></i>
+                        </div>
+                        <p class="text-sm shadow-black">{{ v.desc }}</p>
+                    </div>
+                </div>
+
+                <div class="side-bar">
+                    <div class="btn-action" @click="v.likes++">
+                        <div class="w-12 h-12 bg-zinc-800 rounded-full flex items-center justify-center text-2xl">❤️</div>
+                        <span class="text-xs">{{ v.likes }}</span>
+                    </div>
+                    <div class="btn-action" @click="copyLink(v.id)">
+                        <div class="w-12 h-12 bg-zinc-800 rounded-full flex items-center justify-center text-2xl">🔗</div>
+                        <span class="text-xs text-white">Share</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="currentTab === 'feed'" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50">
+            <label class="bg-white text-black w-12 h-10 rounded-xl flex items-center justify-center cursor-pointer font-bold text-2xl">
+                + <input type="file" accept="video/*" @change="uploadVideo" class="hidden">
+            </label>
+        </div>
+
+        <div v-if="currentTab === 'profile'" class="p-6 pt-16 bg-zinc-950 min-height-screen">
+             <div class="flex flex-col items-center">
+                <div class="relative">
+                    <img :src="user.avatar" class="w-24 h-24 rounded-full border-2 border-red-500">
+                    <input type="file" @change="uploadAvatar" class="hidden" id="ava-up">
+                    <label for="ava-up" class="absolute bottom-0 right-0 bg-white text-black p-1 rounded-full cursor-pointer"><i class="fa-solid fa-pen text-[10px]"></i></label>
+                </div>
+                <h1 class="text-xl font-bold mt-4">@{{ user.username }} <i v-if="user.verified" class="fa-solid fa-circle-check text-blue-400"></i></h1>
+                <p class="text-zinc-400 text-sm mt-2">{{ user.bio }}</p>
+                <div class="flex gap-4 mt-4 text-xl">
+                    <i v-if="user.ig" class="fa-brands fa-instagram"></i>
+                    <i v-if="user.tg" class="fa-brands fa-telegram"></i>
+                </div>
+                <button @click="isSettings = true" class="mt-6 w-full border border-zinc-800 py-2 rounded">Настройки</button>
+             </div>
+        </div>
+
+        <div class="fixed bottom-0 w-full h-16 bg-black border-t border-zinc-900 flex justify-around items-center">
+            <i @click="currentTab = 'feed'" class="fa-solid fa-house text-xl cursor-pointer"></i>
+            <i @click="currentTab = 'profile'" class="fa-solid fa-user text-xl cursor-pointer"></i>
+        </div>
+
+        <div v-if="isSettings" class="fixed inset-0 bg-black z-[100] p-6">
+            <h2 class="text-2xl font-bold mb-6">Настройки профиля</h2>
+            <input v-model="user.bio" placeholder="Твое БИО" class="w-full p-3 bg-zinc-900 mb-4 rounded">
+            <input v-model="user.ig" placeholder="Ник Instagram" class="w-full p-3 bg-zinc-900 mb-4 rounded">
+            <button @click="isSettings = false" class="w-full bg-red-600 py-3 rounded font-bold">Сохранить всё</button>
+        </div>
+    </div>
+
+    <script>
+        // ДАННЫЕ CLOUDINARY
+        const CLOUD_NAME = "duhw1tetm";
+        const UPLOAD_PRESET = "flashtok_preset"; // Тот, что сделал Unsigned
+
+        const { createApp } = Vue;
+        createApp({
+            data() {
+                return {
+                    currentTab: 'feed',
+                    isSettings: false,
+                    user: { username: 'flashtoker', bio: 'Создаю контент!', avatar: 'https://i.pravatar.cc/150', verified: false, ig: '', tg: '' },
+                    videos: [
+                        { id: 1, author: 'Flashtok', desc: 'Добро пожаловать!', url: 'https://assets.mixkit.co/videos/preview/mixkit-girl-in-neon-light-1282-large.mp4', likes: 500, verified: true }
+                    ]
+                }
+            },
+            methods: {
+                async uploadVideo(e) {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    alert("Начинаем загрузку видео во Flashtok...");
+
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('upload_preset', UPLOAD_PRESET);
+
+                    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await res.json();
+                    
+                    this.videos.unshift({
+                        id: Date.now(),
+                        author: this.user.username,
+                        desc: "Новое видео!",
+                        url: data.secure_url,
+                        likes: 0,
+                        verified: this.user.verified
+                    });
+                    this.currentTab = 'feed';
+                },
+                async uploadAvatar(e) {
+                    const file = e.target.files[0];
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('upload_preset', UPLOAD_PRESET);
+                    
+                    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await res.json();
+                    this.user.avatar = data.secure_url;
+                },
+                togglePlay(e) {
+                    e.target.paused ? e.target.play() : e.target.pause();
+                },
+                copyLink(id) {
+                    navigator.clipboard.writeText('https://flashtok.app/video/' + id);
+                    alert("Ссылка на Flashtok скопирована!");
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
